@@ -67,7 +67,7 @@ Các năng lực đặc biệt yêu cầu cầm Quyển Sách Toàn Năng ở ta
 - **JDK 25**.
 - Fabric Loader **0.20.1**.
 - Fabric API **0.161.2+26.2**.
-- Fabric Loom **1.20** và Gradle **9.9.4**.
+- Fabric Loom **1.17-SNAPSHOT** và Gradle **9.9.4**.
 
 ## Build bằng GitHub Actions
 

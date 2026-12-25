@@ -8,7 +8,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.AxeItem;
-import net.minecraft.world.item.SwordItem;
+import net.minecraft.tags.ItemTags;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -50,7 +50,7 @@ public abstract class LivingEntityMixin {
         if (bookInOffhand && directMeleeHit) {
             if (player.getMainHandItem().getItem() instanceof AxeItem) {
                 multiplier *= 3.0f;
-            } else if (player.getMainHandItem().getItem() instanceof SwordItem) {
+            } else if (player.getMainHandItem().is(ItemTags.SWORDS)) {
                 multiplier *= 10.0f;
             }
         }
