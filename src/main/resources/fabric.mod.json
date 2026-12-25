@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "omni_book",
+  "version": "${version}",
+  "name": "Quyển Sách Toàn Năng",
+  "description": "Quyển sách cho phép kích hoạt sức mạnh, thân pháp, khai thác và bảo hộ.",
+  "authors": ["OpenAI", "Người chơi"],
+  "license": "MIT",
+  "icon": "assets/omni_book/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["vn.omnibook.OmniBookMod"],
+    "client": ["vn.omnibook.client.OmniBookClient"]
+  },
+  "mixins": [
+    "omni_book.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.2",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
