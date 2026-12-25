@@ -14,6 +14,7 @@ import net.minecraft.world.item.Items;
 import net.fabricmc.fabric.api.loot.v3.LootTableEvents;
 import net.minecraft.world.level.storage.loot.LootContext;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
@@ -129,7 +130,8 @@ public final class OmniBookEvents {
     // changed (Fortune is already applied). Items lying in the world are never touched.
     private static void multiplyOreDrops(LootContext context, java.util.List<ItemStack> drops) {
         BlockState state = context.getOptionalParameter(LootContextParams.BLOCK_STATE);
-        if (state == null || !(state.is(BlockTags.DIAMOND_ORES) || state.is(BlockTags.GOLD_ORES))) return;
+        if (state == null || !(state.is(Blocks.DIAMOND_ORE) || state.is(Blocks.DEEPSLATE_DIAMOND_ORE)
+                || state.is(BlockTags.GOLD_ORES))) return;
         if (!(context.getOptionalParameter(LootContextParams.THIS_ENTITY) instanceof ServerPlayer player)) return;
         if (!player.getOffhandItem().is(OmniBookMod.OMNI_BOOK)) return;
         if (!player.getMainHandItem().is(ItemTags.PICKAXES)) return;
