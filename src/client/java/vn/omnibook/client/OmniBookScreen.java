@@ -376,7 +376,7 @@ public final class OmniBookScreen extends Screen {
         g.text(font, Component.literal("CẤP " + player.experienceLevel), x + 5, y + 29, GOLD);
         drawCompactStat(g, x + 5, y + 42, "HP", number(player.getHealth()) + "/" + number(player.getMaxHealth()), RED, panelWidth);
         drawCompactStat(g, x + 5, y + 54, "GIÁP", Integer.toString(player.getArmorValue()), BLUE, panelWidth);
-        drawCompactStat(g, x + 5, y + 66, "TỐC", Integer.toString(Math.round(player.getAttributeValue(Attributes.MOVEMENT_SPEED) * 1000.0)) + "%", TEAL, panelWidth);
+        drawCompactStat(g, x + 5, y + 66, "TỐC", Long.toString(Math.round(player.getAttributeValue(Attributes.MOVEMENT_SPEED) * 1000.0)) + "%", TEAL, panelWidth);
         drawCompactStat(g, x + 5, y + 78, "XP", Integer.toString(player.totalExperience), GREEN, panelWidth);
     }
 
@@ -444,7 +444,7 @@ public final class OmniBookScreen extends Screen {
         g.text(font, Component.literal("CẤP " + player.experienceLevel), x + 6, y + 35, GOLD);
         drawCompactStat(g, x + 6, y + 52, "MÁU", number(player.getHealth()) + "/" + number(player.getMaxHealth()), RED, panelWidth);
         drawCompactStat(g, x + 6, y + 69, "GIÁP", Integer.toString(player.getArmorValue()), BLUE, panelWidth);
-        drawCompactStat(g, x + 6, y + 86, "TỐC", Integer.toString(Math.round(player.getAttributeValue(Attributes.MOVEMENT_SPEED) * 1000.0)) + "%", TEAL, panelWidth);
+        drawCompactStat(g, x + 6, y + 86, "TỐC", Long.toString(Math.round(player.getAttributeValue(Attributes.MOVEMENT_SPEED) * 1000.0)) + "%", TEAL, panelWidth);
         drawCompactStat(g, x + 6, y + 103, "XP", Integer.toString(player.totalExperience), GREEN, panelWidth);
 
         OmniBookState state = currentState(player);
