@@ -11,6 +11,8 @@ import vn.omnibook.OmniBookMod;
 import vn.omnibook.data.OmniBookState;
 import vn.omnibook.data.OmniBookStateAccess;
 import vn.omnibook.item.HudPause;
+import vn.omnibook.item.OmniStorageMenu;
+import vn.omnibook.skill.CultivationSkills;
 
 public final class OmniBookCommands {
     private OmniBookCommands() {}
@@ -35,7 +37,20 @@ public final class OmniBookCommands {
                         .then(Commands.literal("damage").executes(context -> cast(context.getSource().getPlayerOrException(), "damage")))
                         .then(Commands.literal("speed").executes(context -> cast(context.getSource().getPlayerOrException(), "speed")))
                         .then(Commands.literal("mining").executes(context -> cast(context.getSource().getPlayerOrException(), "mining")))
-                        .then(Commands.literal("shield").executes(context -> cast(context.getSource().getPlayerOrException(), "shield"))))
+                        .then(Commands.literal("shield").executes(context -> cast(context.getSource().getPlayerOrException(), "shield")))
+                        .then(Commands.literal("uyap").executes(context -> { CultivationSkills.castUyAp(context.getSource().getPlayerOrException()); return 1; }))
+                        .then(Commands.literal("rift").executes(context -> { CultivationSkills.castRift(context.getSource().getPlayerOrException()); return 1; }))
+                        .then(Commands.literal("airwalk").executes(context -> { CultivationSkills.toggleAirWalk(context.getSource().getPlayerOrException()); return 1; })))
+                .then(Commands.literal("skill")
+                        .then(Commands.literal("uyap")
+                                .then(Commands.argument("radius", IntegerArgumentType.integer(10, 40))
+                                        .executes(context -> { CultivationSkills.setUyRadius(context.getSource().getPlayerOrException(), IntegerArgumentType.getInteger(context, "radius")); return 1; })))
+                        .then(Commands.literal("rift")
+                                .then(Commands.argument("distance", IntegerArgumentType.integer(10, 100))
+                                        .executes(context -> { CultivationSkills.setRiftDistance(context.getSource().getPlayerOrException(), IntegerArgumentType.getInteger(context, "distance")); return 1; }))))
+                .then(Commands.literal("storage")
+                        .then(Commands.argument("page", IntegerArgumentType.integer(1, OmniStorageMenu.PAGES))
+                                .executes(context -> openStorage(context.getSource().getPlayerOrException(), IntegerArgumentType.getInteger(context, "page")))))
                 .then(Commands.literal("status").executes(context -> status(context.getSource().getPlayerOrException())))
         );
     }
@@ -96,6 +111,12 @@ public final class OmniBookCommands {
         return 1;
     }
 
+    private static int openStorage(ServerPlayer player, int page) {
+        if (!hasBook(player)) return 0;
+        OmniStorageMenu.open(player, page);
+        return 1;
+    }
+
     private static boolean hasBook(ServerPlayer player) {
         for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
             if (player.getInventory().getItem(slot).is(OmniBookMod.OMNI_BOOK)) return true;
@@ -112,6 +133,7 @@ public final class OmniBookCommands {
         line(player, "Thân pháp x" + s.speedLevel(), s.speedEndsAt(), s.speedReadyAt(), now);
         line(player, "Khai thác x" + s.miningLevel(), s.miningEndsAt(), s.miningReadyAt(), now);
         line(player, "Bảo hộ", s.shieldEndsAt(), s.shieldReadyAt(), now);
+        line(player, "Cận tử", s.nearDeathEndsAt(), s.nearDeathReadyAt(), now);
         return 1;
     }
 

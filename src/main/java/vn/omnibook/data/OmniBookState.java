@@ -22,6 +22,8 @@ public record OmniBookState(
         long miningReadyAt,
         long shieldEndsAt,
         long shieldReadyAt,
+        long nearDeathEndsAt,
+        long nearDeathReadyAt,
         boolean bookGiven
 ) {
     public static final Codec<OmniBookState> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -36,6 +38,8 @@ public record OmniBookState(
             Codec.LONG.optionalFieldOf("mining_ready_at", 0L).forGetter(OmniBookState::miningReadyAt),
             Codec.LONG.optionalFieldOf("shield_ends_at", 0L).forGetter(OmniBookState::shieldEndsAt),
             Codec.LONG.optionalFieldOf("shield_ready_at", 0L).forGetter(OmniBookState::shieldReadyAt),
+            Codec.LONG.optionalFieldOf("near_death_ends_at", 0L).forGetter(OmniBookState::nearDeathEndsAt),
+            Codec.LONG.optionalFieldOf("near_death_ready_at", 0L).forGetter(OmniBookState::nearDeathReadyAt),
             Codec.BOOL.optionalFieldOf("book_given", false).forGetter(OmniBookState::bookGiven)
     ).apply(instance, OmniBookState::new));
 
@@ -52,10 +56,13 @@ public record OmniBookState(
                 buffer.writeVarLong(state.miningReadyAt());
                 buffer.writeVarLong(state.shieldEndsAt());
                 buffer.writeVarLong(state.shieldReadyAt());
+                buffer.writeVarLong(state.nearDeathEndsAt());
+                buffer.writeVarLong(state.nearDeathReadyAt());
                 buffer.writeBoolean(state.bookGiven());
             },
             buffer -> new OmniBookState(
                     buffer.readVarInt(), buffer.readVarInt(), buffer.readVarInt(),
+                    buffer.readVarLong(), buffer.readVarLong(),
                     buffer.readVarLong(), buffer.readVarLong(),
                     buffer.readVarLong(), buffer.readVarLong(),
                     buffer.readVarLong(), buffer.readVarLong(),
@@ -77,61 +84,87 @@ public record OmniBookState(
 
     public static OmniBookState defaults() {
         return new OmniBookState(1, 1, 1,
-                0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, false);
+                0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, false);
     }
 
     public OmniBookState withDamageLevel(int value) {
         return new OmniBookState(value, speedLevel, miningLevel,
                 damageEndsAt, damageReadyAt, speedEndsAt, speedReadyAt,
-                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt, bookGiven);
+                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt,
+                nearDeathEndsAt, nearDeathReadyAt, bookGiven);
     }
 
     public OmniBookState withSpeedLevel(int value) {
         return new OmniBookState(damageLevel, value, miningLevel,
                 damageEndsAt, damageReadyAt, speedEndsAt, speedReadyAt,
-                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt, bookGiven);
+                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt,
+                nearDeathEndsAt, nearDeathReadyAt, bookGiven);
     }
 
     public OmniBookState withMiningLevel(int value) {
         return new OmniBookState(damageLevel, speedLevel, value,
                 damageEndsAt, damageReadyAt, speedEndsAt, speedReadyAt,
-                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt, bookGiven);
+                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt,
+                nearDeathEndsAt, nearDeathReadyAt, bookGiven);
     }
 
     public OmniBookState withBookGiven(boolean value) {
         return new OmniBookState(damageLevel, speedLevel, miningLevel,
                 damageEndsAt, damageReadyAt, speedEndsAt, speedReadyAt,
-                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt, value);
+                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt,
+                nearDeathEndsAt, nearDeathReadyAt, value);
     }
 
     public OmniBookState startDamage(long now) {
         long end = now + 500L * 20L;
         return new OmniBookState(damageLevel, speedLevel, miningLevel,
                 end, end + 60L * 20L, speedEndsAt, speedReadyAt,
-                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt, bookGiven);
+                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt,
+                nearDeathEndsAt, nearDeathReadyAt, bookGiven);
     }
 
     public OmniBookState startSpeed(long now) {
         long end = now + 500L * 20L;
         return new OmniBookState(damageLevel, speedLevel, miningLevel,
                 damageEndsAt, damageReadyAt, end, end + 60L * 20L,
-                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt, bookGiven);
+                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt,
+                nearDeathEndsAt, nearDeathReadyAt, bookGiven);
     }
 
     public OmniBookState startMining(long now) {
         long end = now + 500L * 20L;
         return new OmniBookState(damageLevel, speedLevel, miningLevel,
                 damageEndsAt, damageReadyAt, speedEndsAt, speedReadyAt,
-                end, end + 60L * 20L, shieldEndsAt, shieldReadyAt, bookGiven);
+                end, end + 60L * 20L, shieldEndsAt, shieldReadyAt,
+                nearDeathEndsAt, nearDeathReadyAt, bookGiven);
     }
 
     public OmniBookState startShield(long now) {
         long end = now + 200L * 20L;
         return new OmniBookState(damageLevel, speedLevel, miningLevel,
                 damageEndsAt, damageReadyAt, speedEndsAt, speedReadyAt,
-                miningEndsAt, miningReadyAt, end, end + 100L * 20L, bookGiven);
+                miningEndsAt, miningReadyAt, end, end + 100L * 20L,
+                nearDeathEndsAt, nearDeathReadyAt, bookGiven);
     }
 
+    /** 30 seconds of invincibility; the 15 minute cooldown starts when it ends. */
+    public OmniBookState startNearDeath(long now) {
+        long end = now + 30L * 20L;
+        return new OmniBookState(damageLevel, speedLevel, miningLevel,
+                damageEndsAt, damageReadyAt, speedEndsAt, speedReadyAt,
+                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt,
+                end, end + 15L * 60L * 20L, bookGiven);
+    }
+
+    /** Ends the invincibility early and keeps the cooldown. */
+    public OmniBookState endNearDeath(long now) {
+        return new OmniBookState(damageLevel, speedLevel, miningLevel,
+                damageEndsAt, damageReadyAt, speedEndsAt, speedReadyAt,
+                miningEndsAt, miningReadyAt, shieldEndsAt, shieldReadyAt,
+                now, nearDeathReadyAt, bookGiven);
+    }
+
+    public boolean nearDeathActive(long now) { return now < nearDeathEndsAt; }
     public boolean damageActive(long now) { return now < damageEndsAt; }
     public boolean speedActive(long now) { return now < speedEndsAt; }
     public boolean miningActive(long now) { return now < miningEndsAt; }

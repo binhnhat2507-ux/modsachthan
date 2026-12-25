@@ -25,7 +25,9 @@ public abstract class LivingEntityMixin {
         if (!((Object) this instanceof ServerPlayer player)) return;
         // /kill and the void must still work while shielded.
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
-        if (OmniBookStateAccess.get(player).shieldActive(OmniBookStateAccess.now(player))) {
+        OmniBookState state = OmniBookStateAccess.get(player);
+        long now = OmniBookStateAccess.now(player);
+        if (state.shieldActive(now) || state.nearDeathActive(now)) {
             cir.setReturnValue(false);
         }
     }

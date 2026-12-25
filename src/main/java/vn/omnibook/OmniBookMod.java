@@ -19,7 +19,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vn.omnibook.command.OmniBookCommands;
 import vn.omnibook.data.OmniBookState;
+import vn.omnibook.data.OmniStorage;
+import vn.omnibook.data.SkillSettings;
 import vn.omnibook.item.OmniBookEvents;
+import vn.omnibook.skill.CultivationSkills;
 
 public final class OmniBookMod implements ModInitializer {
     public static final String MOD_ID = "omni_book";
@@ -47,8 +50,11 @@ public final class OmniBookMod implements ModInitializer {
     @Override
     public void onInitialize() {
         OmniBookState.register();
+        OmniStorage.register();
+        SkillSettings.register();
         OmniBookCommands.register();
         OmniBookEvents.register();
+        CultivationSkills.register();
         CreativeModeTabEvents.modifyOutputEvent(CreativeModeTabs.TOOLS_AND_UTILITIES)
                 .register(entries -> entries.accept(OMNI_BOOK));
         // A dropped book never despawns.

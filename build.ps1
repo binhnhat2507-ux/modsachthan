@@ -58,7 +58,8 @@ try {
     }
     Write-Host ''
     Write-Host 'BUILD THÀNH CÔNG.' -ForegroundColor Green
-    Write-Host "File mod nằm trong: $PSScriptRoot\build\libs\omni-book-0.3.0.jar"
+    $modVersion = ((Get-Content 'gradle.properties') -match '^mod_version=')[0] -replace '^mod_version=', ''
+    Write-Host "File mod nằm trong: $PSScriptRoot\build\libs\omni-book-$modVersion.jar"
 }
 finally {
     Pop-Location
