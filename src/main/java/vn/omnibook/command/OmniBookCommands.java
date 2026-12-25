@@ -25,7 +25,7 @@ public final class OmniBookCommands {
         dispatcher.register(Commands.literal("omnibook")
                 .then(Commands.literal("set")
                         .then(Commands.literal("damage")
-                                .then(Commands.argument("level", IntegerArgumentType.integer(1, 10))
+                                .then(Commands.argument("level", IntegerArgumentType.integer(1, 30))
                                         .executes(context -> setLevel(context.getSource().getPlayerOrException(), "damage", IntegerArgumentType.getInteger(context, "level")))))
                         .then(Commands.literal("speed")
                                 .then(Commands.argument("level", IntegerArgumentType.integer(1, 5))
@@ -38,15 +38,18 @@ public final class OmniBookCommands {
                         .then(Commands.literal("speed").executes(context -> cast(context.getSource().getPlayerOrException(), "speed")))
                         .then(Commands.literal("mining").executes(context -> cast(context.getSource().getPlayerOrException(), "mining")))
                         .then(Commands.literal("shield").executes(context -> cast(context.getSource().getPlayerOrException(), "shield")))
-                        .then(Commands.literal("uyap").executes(context -> { CultivationSkills.castUyAp(context.getSource().getPlayerOrException()); return 1; }))
-                        .then(Commands.literal("rift").executes(context -> { CultivationSkills.castRift(context.getSource().getPlayerOrException()); return 1; }))
-                        .then(Commands.literal("airwalk").executes(context -> { CultivationSkills.toggleAirWalk(context.getSource().getPlayerOrException()); return 1; })))
+                        .then(Commands.literal("timestop").executes(context -> { CultivationSkills.castTimeStop(context.getSource().getPlayerOrException()); return 1; }))
+                        .then(Commands.literal("rift").executes(context -> {
+                            CultivationSkills.castRift(context.getSource().getPlayerOrException());
+                            return 1;
+                        }))
+                )
                 .then(Commands.literal("skill")
-                        .then(Commands.literal("uyap")
-                                .then(Commands.argument("radius", IntegerArgumentType.integer(10, 40))
-                                        .executes(context -> { CultivationSkills.setUyRadius(context.getSource().getPlayerOrException(), IntegerArgumentType.getInteger(context, "radius")); return 1; })))
+                        .then(Commands.literal("timestop")
+                                .then(Commands.argument("radius", IntegerArgumentType.integer(10, 50))
+                                        .executes(context -> { CultivationSkills.setTimeStopRadius(context.getSource().getPlayerOrException(), IntegerArgumentType.getInteger(context, "radius")); return 1; })))
                         .then(Commands.literal("rift")
-                                .then(Commands.argument("distance", IntegerArgumentType.integer(10, 100))
+                                .then(Commands.argument("distance", IntegerArgumentType.integer(1, 100))
                                         .executes(context -> { CultivationSkills.setRiftDistance(context.getSource().getPlayerOrException(), IntegerArgumentType.getInteger(context, "distance")); return 1; }))))
                 .then(Commands.literal("storage")
                         .then(Commands.argument("page", IntegerArgumentType.integer(1, OmniStorageMenu.PAGES))
@@ -77,7 +80,7 @@ public final class OmniBookCommands {
         OmniBookState updated;
         String title;
         switch (type) {
-            case "damage" -> { activeUntil = state.damageEndsAt(); readyAt = state.damageReadyAt(); title = "Sức mạnh"; }
+            case "damage" -> { activeUntil = state.damageEndsAt(); readyAt = state.damageReadyAt(); title = "Sát thương"; }
             case "speed" -> { activeUntil = state.speedEndsAt(); readyAt = state.speedReadyAt(); title = "Thân pháp"; }
             case "mining" -> { activeUntil = state.miningEndsAt(); readyAt = state.miningReadyAt(); title = "Khai thác"; }
             default -> { activeUntil = state.shieldEndsAt(); readyAt = state.shieldReadyAt(); title = "Bảo hộ"; }
@@ -129,11 +132,12 @@ public final class OmniBookCommands {
         OmniBookState s = OmniBookStateAccess.get(player);
         long now = OmniBookStateAccess.now(player);
         player.sendSystemMessage(Component.literal("§6===== QUYỂN SÁCH TOÀN NĂNG ====="));
-        line(player, "Sức mạnh x" + s.damageLevel(), s.damageEndsAt(), s.damageReadyAt(), now);
+        line(player, "Sát thương x" + s.damageLevel(), s.damageEndsAt(), s.damageReadyAt(), now);
         line(player, "Thân pháp x" + s.speedLevel(), s.speedEndsAt(), s.speedReadyAt(), now);
         line(player, "Khai thác x" + s.miningLevel(), s.miningEndsAt(), s.miningReadyAt(), now);
         line(player, "Bảo hộ", s.shieldEndsAt(), s.shieldReadyAt(), now);
         line(player, "Cận tử", s.nearDeathEndsAt(), s.nearDeathReadyAt(), now);
+        player.sendSystemMessage(Component.literal(CultivationSkills.timeStopStatus(player)));
         return 1;
     }
 
@@ -153,7 +157,7 @@ public final class OmniBookCommands {
 
     private static String label(String type) {
         return switch (type) {
-            case "damage" -> "Sức mạnh";
+            case "damage" -> "Sát thương";
             case "speed" -> "Thân pháp";
             default -> "Khai thác";
         };

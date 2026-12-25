@@ -8,6 +8,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.SwordItem;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -46,8 +47,12 @@ public abstract class LivingEntityMixin {
 
         boolean bookInOffhand = player.getOffhandItem().is(OmniBookMod.OMNI_BOOK);
         boolean directMeleeHit = source.getDirectEntity() == player;
-        if (bookInOffhand && directMeleeHit && player.getMainHandItem().getItem() instanceof AxeItem) {
-            multiplier *= 3.0f;
+        if (bookInOffhand && directMeleeHit) {
+            if (player.getMainHandItem().getItem() instanceof AxeItem) {
+                multiplier *= 3.0f;
+            } else if (player.getMainHandItem().getItem() instanceof SwordItem) {
+                multiplier *= 10.0f;
+            }
         }
         return amount * multiplier;
     }

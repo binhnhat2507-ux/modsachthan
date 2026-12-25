@@ -1,21 +1,43 @@
-name: build
-on: [push, pull_request, workflow_dispatch]
+name: Build OmniBook
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build Fabric 26.2 mod v0.9.1
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-java@v5
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
         with:
           distribution: microsoft
           java-version: '25'
-      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Set up Gradle 9.9.4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.9.4'
-      - run: gradle build --stacktrace
-      - uses: actions/upload-artifact@v7
+          cache-provider: basic
+
+      - name: Build mod
+        run: gradle --no-daemon clean build --stacktrace
+
+      - name: Upload playable mod JAR
+        uses: actions/upload-artifact@v7
         with:
-          name: omni-book-jar
-          path: build/libs/*.jar
+          name: omni-book-time-stop-bigfix
+          path: |
+            build/libs/omni-book-*.jar
+            !build/libs/*-sources.jar
+          if-no-files-found: error
+          retention-days: 30

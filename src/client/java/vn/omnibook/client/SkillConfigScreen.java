@@ -7,66 +7,107 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import vn.omnibook.data.SkillSettings;
 
-/** Small in-book configuration page for the cultivation skills. */
+/** High-contrast controls for the two special abilities. */
 public final class SkillConfigScreen extends Screen {
-    private int uyApRadius;
+    private static final int PANEL_WIDTH = 370;
+    private static final int PANEL_HEIGHT = 230;
+    private static final int TEXT = 0xFFF5F7FB;
+    private static final int MUTED = 0xFFB8C4D5;
+    private static final int ACCENT = 0xFFFFD166;
+    private int timeStopRadius;
     private int riftDistance;
 
     public SkillConfigScreen() {
-        super(Component.literal("Cấu hình kỹ năng"));
+        super(Component.literal("Cấu hình kỹ năng đặc biệt"));
         var player = Minecraft.getInstance().player;
         SkillSettings saved = player == null ? null : player.getAttached(SkillSettings.TYPE);
         if (saved == null) saved = SkillSettings.DEFAULT;
-        uyApRadius = saved.uyRadius();
+        timeStopRadius = saved.timeStopRadius();
         riftDistance = saved.riftDistance();
     }
 
-    @Override protected void init() {
-        int cx = width / 2, top = height / 2 - 86;
-        addRenderableWidget(Button.builder(Component.literal("−"), b -> updateUy(-1)).bounds(cx - 90, top + 22, 24, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("+"), b -> updateUy(1)).bounds(cx + 66, top + 22, 24, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("−"), b -> updateRift(-1)).bounds(cx - 90, top + 65, 24, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("+"), b -> updateRift(1)).bounds(cx + 66, top + 65, 24, 20).build());
-        addCastButton(cx - 102, top + 110, "UY ÁP", "uyap");
-        addCastButton(cx - 33, top + 110, "MỞ CỔNG", "rift");
-        addCastButton(cx + 36, top + 110, "BAY", "airwalk");
-        addRenderableWidget(Button.builder(Component.literal("QUAY LẠI SÁCH"), b -> Minecraft.getInstance().gui.setScreen(new OmniBookScreen()))
-                .bounds(cx - 75, top + 134, 150, 20).build());
+    private int left() { return Math.max(6, (width - PANEL_WIDTH) / 2); }
+    private int top() { return Math.max(6, (height - PANEL_HEIGHT) / 2); }
+
+    @Override
+    protected void init() {
+        int cx = width / 2;
+        int y = top();
+
+        // Time-stop radius: 10 to 50 blocks.
+        addButton(cx - 154, y + 68, 42, "−10", () -> updateTimeRadius(-10));
+        addButton(cx - 108, y + 68, 34, "−1", () -> updateTimeRadius(-1));
+        addButton(cx + 74, y + 68, 34, "+1", () -> updateTimeRadius(1));
+        addButton(cx + 112, y + 68, 42, "+10", () -> updateTimeRadius(10));
+
+        // Rift distance: 1 to 100 blocks, with both fine and coarse adjustment.
+        addButton(cx - 154, y + 128, 42, "−10", () -> updateRiftDistance(-10));
+        addButton(cx - 108, y + 128, 34, "−1", () -> updateRiftDistance(-1));
+        addButton(cx + 74, y + 128, 34, "+1", () -> updateRiftDistance(1));
+        addButton(cx + 112, y + 128, 42, "+10", () -> updateRiftDistance(10));
+
+        addRenderableWidget(Button.builder(Component.literal("NGƯNG ĐỌNG  [G]"), b -> cast("timestop"))
+                .bounds(cx - 154, y + 170, 148, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("MỞ CỔNG  [H]"), b -> cast("rift"))
+                .bounds(cx + 6, y + 170, 148, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("QUAY LẠI SÁCH"), b ->
+                        Minecraft.getInstance().gui.setScreen(new OmniBookScreen()))
+                .bounds(cx - 75, y + 202, 150, 20).build());
     }
 
-    // Closes the book so the result is visible and the player can walk into the portal.
-    private void addCastButton(int x, int y, String label, String skill) {
-        addRenderableWidget(Button.builder(Component.literal(label), b -> {
-            send("omnibook cast " + skill);
-            Minecraft.getInstance().gui.setScreen(null);
-        }).bounds(x, y, 66, 20).build());
+    private void addButton(int x, int y, int width, String label, Runnable action) {
+        addRenderableWidget(Button.builder(Component.literal(label), button -> action.run())
+                .bounds(x, y, width, 20).build());
     }
 
-    private void updateUy(int delta) {
-        uyApRadius = Math.max(10, Math.min(40, uyApRadius + delta));
-        send("omnibook skill uyap " + uyApRadius);
+    private void updateTimeRadius(int delta) {
+        timeStopRadius = Math.max(10, Math.min(50, timeStopRadius + delta));
+        send("omnibook skill timestop " + timeStopRadius);
     }
-    private void updateRift(int delta) {
-        riftDistance = Math.max(10, Math.min(100, riftDistance + delta));
+
+    private void updateRiftDistance(int delta) {
+        riftDistance = Math.max(1, Math.min(100, riftDistance + delta));
         send("omnibook skill rift " + riftDistance);
     }
-    private void send(String command) {
-        if (minecraft != null && minecraft.player != null && minecraft.getConnection() != null)
-            minecraft.getConnection().sendCommand(command);
+
+    private void cast(String skill) {
+        send("omnibook cast " + skill);
+        Minecraft.getInstance().gui.setScreen(null);
     }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-        g.fill(0, 0, width, height, 0xB0000000);
-        int cx = width / 2, top = height / 2 - 86;
-        g.fill(cx - 110, top, cx + 110, top + 172, 0xFF3B2418);
-        g.fill(cx - 106, top + 4, cx + 106, top + 168, 0xFFE9D3A7);
-        g.centeredText(font, Component.literal("KỸ NĂNG TU LUYỆN"), cx, top + 10, 0xFF57351D);
-        g.centeredText(font, Component.literal("Bán kính Uy Áp"), cx, top + 24, 0xFF49301D);
-        g.centeredText(font, Component.literal(uyApRadius + " block"), cx, top + 35, 0xFF7652A5);
-        g.centeredText(font, Component.literal("Khoảng cách cổng"), cx, top + 67, 0xFF49301D);
-        g.centeredText(font, Component.literal(riftDistance + " block"), cx, top + 78, 0xFF258A87);
-        g.centeredText(font, Component.literal("Cần cầm sách ở tay trái"), cx, top + 158, 0xFF60462C);
+    private void send(String command) {
+        if (minecraft != null && minecraft.player != null && minecraft.getConnection() != null) {
+            minecraft.getConnection().sendCommand(command);
+        }
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        int x = left();
+        int y = top();
+        g.fill(0, 0, width, height, 0xB9000000);
+        panel(g, x, y, PANEL_WIDTH, PANEL_HEIGHT, 0xFF101722, 0xFF1D2938, 0xFF53657C, 0xFF8194AB);
+        g.centeredText(font, Component.literal("KỸ NĂNG ĐẶC BIỆT"), width / 2, y + 14, ACCENT);
+        g.centeredText(font, Component.literal("NGƯNG ĐỌNG THỜI GIAN"), width / 2, y + 42, TEXT);
+        g.centeredText(font, Component.literal("Bán kính"), width / 2, y + 56, MUTED);
+        g.centeredText(font, Component.literal(timeStopRadius + " BLOCK"), width / 2, y + 74, 0xFF65D6A3);
+        g.fill(x + 16, y + 98, x + PANEL_WIDTH - 16, y + 99, 0xFF435268);
+        g.centeredText(font, Component.literal("XÉ RÁCH KHÔNG GIAN"), width / 2, y + 110, TEXT);
+        g.centeredText(font, Component.literal("Block đích (ô cổng được tính là số 1)"), width / 2, y + 120, MUTED);
+        g.centeredText(font, Component.literal("BLOCK THỨ " + riftDistance), width / 2, y + 135, 0xFF75C8FF);
+        g.centeredText(font, Component.literal("Cần cầm sách ở tay trái. Thời gian ngưng đọng: 20 giây."),
+                width / 2, y + 192, MUTED);
         super.extractRenderState(g, mouseX, mouseY, partialTick);
     }
-    @Override public boolean isPauseScreen() { return false; }
+
+    private void panel(GuiGraphicsExtractor g, int x, int y, int w, int h,
+                       int shadow, int fill, int border, int highlight) {
+        g.fill(x, y, x + w, y + h, shadow);
+        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, border);
+        g.fill(x + 2, y + 2, x + w - 2, y + h - 2, fill);
+        g.fill(x + 3, y + 3, x + w - 3, y + 4, highlight);
+    }
+
+    @Override
+    public boolean isPauseScreen() { return false; }
 }

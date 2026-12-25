@@ -6,102 +6,100 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** Short in-book manual with the same parchment-and-leather visual language as the main screen. */
+/** Compact manual using the same high-contrast palette as the redesigned main screen. */
 public final class OmniBookInfoScreen extends Screen {
-    private static final int[] PAGE_COLORS = {0xFFB94A3A, 0xFF3977A9, 0xFF258A87, 0xFF7652A5, 0xFF477B35};
+    private static final int PANEL_WIDTH = 340;
+    private static final int PANEL_HEIGHT = 236;
+    private static final int TEXT = 0xFFF5F7FB;
+    private static final int MUTED = 0xFFB8C4D5;
+    private static final int GOLD = 0xFFFFD166;
+    private static final int[] PAGE_COLORS = {0xFFFF7B72, 0xFF75C8FF, 0xFF65D6A3, 0xFFC6A0FF};
     private static final String[][] PAGES = {
             {
-                    "KỸ NĂNG KÍCH HOẠT",
-                    "Sức mạnh: sát thương x1 đến x10.",
-                    "Thân pháp: tốc độ x1 đến x5.",
-                    "Khai thác: tốc độ đào x1 đến x20.",
-                    "Ba kỹ năng kéo dài 500 giây,",
-                    "hồi chiêu 60 giây sau khi kết thúc.",
-                    "Bảo hộ: bất tử 200 giây,",
-                    "hồi chiêu 100 giây sau khi kết thúc."
+                    "NĂNG LỰC CƠ BẢN",
+                    "Sát thương: chọn hệ số từ x1 đến x30.",
+                    "Thân pháp: tăng tốc độ di chuyển x1 đến x5.",
+                    "Khai thác: tăng tốc độ đào x1 đến x20.",
+                    "Ba năng lực kéo dài 500 giây, hồi chiêu 60 giây.",
+                    "Bảo hộ: miễn sát thương trong 200 giây.",
+                    "Hồi chiêu Bảo hộ: 100 giây sau khi kết thúc."
             },
             {
-                    "SỨC MẠNH KHI CẦM TAY TRÁI",
-                    "Cuốc chim đào nhanh x3.",
-                    "Đào quặng kim cương và vàng: x10",
-                    "(trừ khi dùng Silk Touch).",
-                    "Rìu đánh cận chiến: sát thương x3.",
-                    "Mang giày: nhận Slow Falling.",
-                    "Các hệ số sát thương được nhân với nhau."
+                    "VŨ KHÍ & VẬT PHẨM",
+                    "Cầm sách ở tay trái để bật các nội tại.",
+                    "Rìu: sát thương cận chiến nhân x3.",
+                    "Kiếm: sát thương cận chiến nhân x10.",
+                    "Cuốc chim: tốc độ đào nhân x3.",
+                    "Quặng kim cương/vàng: nhận x10 vật phẩm.",
+                    "Tự nhặt vật phẩm trong phạm vi 6 block.",
+                    "Đồ do chính bạn ném ra sẽ không bị hút lại."
             },
             {
-                    "TỰ THU VẬT PHẨM & KHO",
-                    "Tự nhặt vật phẩm trong phạm vi 6 ô.",
-                    "Đồ bạn tự ném ra không bị hút lại.",
-                    "Kho sách có 128 ô trên 3 trang.",
-                    "Vật phẩm trong kho được giữ khi chết.",
-                    "Không thể cất chính quyển sách."
+                    "NGƯNG ĐỌNG & CỔNG KHÔNG GIAN",
+                    "G - Ngưng Đọng: đóng băng sinh vật trong vùng",
+                    "tròn 10–50 block (không gồm người chơi).",
+                    "Hiệu lực trong 20 giây; hồi chiêu 30 giây.",
+                    "H - Xé Rách: mở cổng trong 15 giây.",
+                    "Chỉnh khoảng cách từ 1 đến 100 block.",
+                    "Ô cổng là số 1; chọn 10 đến đúng block thứ 10.",
+                    "Tính theo hướng nhìn ngang; không dò địa hình",
+                    "hoặc va chạm tại vị trí đến."
             },
             {
-                    "CẬN TỬ",
-                    "Khi nhận đòn chí mạng lúc cầm sách tay trái,",
+                    "KHO SÁCH & CẬN TỬ",
+                    "Kho riêng có 128 ô trên 3 trang.",
+                    "Đồ trong kho được lưu riêng theo từng người chơi.",
+                    "Vật phẩm trong kho không mất khi chết.",
+                    "Cận tử: khi cầm sách tay trái và sắp chết,",
                     "bạn được cứu với nửa tim và bất tử 30 giây.",
-                    "Hồi chiêu 15 phút, tính từ khi hiệu ứng hết.",
-                    "Không cứu được khi rơi vào hư không",
-                    "hoặc khi bị lệnh /kill."
-            },
-            {
-                    "KỸ NĂNG TU LUYỆN (TAY TRÁI)",
-                    "G - Uy Áp: làm chậm sinh vật 20 giây,",
-                    "hồi chiêu 30 giây sau khi kết thúc.",
-                    "H - Xé Rách Không Gian: mở cổng 15 giây,",
-                    "bước qua để dịch chuyển.",
-                    "J - Đạp Không Mà Đi: bật/tắt bay.",
-                    "Hoặc bấm nút TU LUYỆN trong sách."
+                    "Hồi chiêu 15 phút sau khi hiệu ứng kết thúc.",
+                    "Không cứu khỏi hư không hoặc lệnh /kill."
             }
     };
 
     private int page;
-    private static final int PANEL_WIDTH = 300;
-    private static final int PANEL_HEIGHT = 190;
 
     public OmniBookInfoScreen() {
         super(Component.literal("OmniBook — Hướng dẫn"));
     }
 
-    private int left() { return Math.max(4, (width - PANEL_WIDTH) / 2); }
-    private int top() { return Math.max(4, (height - PANEL_HEIGHT) / 2); }
+    private int left() { return Math.max(6, (width - PANEL_WIDTH) / 2); }
+    private int top() { return Math.max(6, (height - PANEL_HEIGHT) / 2); }
 
     @Override
     protected void init() {
         int x = left();
         int y = top();
         Button previous = Button.builder(Component.literal("◀ TRƯỚC"), b -> turn(-1))
-                .bounds(x + 12, y + 162, 66, 20).build();
+                .bounds(x + 12, y + 202, 76, 20).build();
         previous.active = page > 0;
         addRenderableWidget(previous);
         Button next = Button.builder(Component.literal("SAU ▶"), b -> turn(1))
-                .bounds(x + 118, y + 162, 66, 20).build();
+                .bounds(x + 96, y + 202, 76, 20).build();
         next.active = page < PAGES.length - 1;
         addRenderableWidget(next);
-        addRenderableWidget(Button.builder(Component.literal("QUAY LẠI SÁCH"),
-                        b -> Minecraft.getInstance().gui.setScreen(new OmniBookScreen()))
-                .bounds(x + 190, y + 162, 98, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("QUAY LẠI SÁCH"), b ->
+                        Minecraft.getInstance().gui.setScreen(new OmniBookScreen()))
+                .bounds(x + 184, y + 202, 144, 20).build());
     }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         int x = left();
         int y = top();
-        panel(g, x, y, PANEL_WIDTH, PANEL_HEIGHT, 0xFF2B170F, 0xFF4A2918, 0xFFB88335, 0xFFE5BD69);
-        panel(g, x + 6, y + 6, PANEL_WIDTH - 12, PANEL_HEIGHT - 12,
-                0xFFD5B783, 0xFFE9D3A7, 0xFFB88335, 0xFFE5BD69);
-        panel(g, x + 12, y + 12, PANEL_WIDTH - 24, 22, 0xFF2B170F, 0xFF4A2918,
-                0xFFB88335, 0xFFE5BD69);
-        g.centeredText(font, Component.literal("CẨM NANG OMNIBOOK"), x + PANEL_WIDTH / 2, y + 20, 0xFFFFD77A);
-        g.fill(x + 18, y + 43, x + 282, y + 44, 0xFFB78A4D);
-        g.fill(x + 18, y + 48, x + 21, y + 154, PAGE_COLORS[page]);
-        g.text(font, Component.literal(PAGES[page][0]), x + 30, y + 51, 0xFF49301D);
+        g.fill(0, 0, width, height, 0xB9000000);
+        panel(g, x, y, PANEL_WIDTH, PANEL_HEIGHT,
+                0xFF080D14, 0xFF111A26, 0xFF52657B, 0xFF8298B1);
+        panel(g, x + 10, y + 10, PANEL_WIDTH - 20, 24,
+                0xFF0A111B, 0xFF1B2939, 0xFF3B536D, 0xFF7087A0);
+        g.centeredText(font, Component.literal("CẨM NANG OMNIBOOK"), x + PANEL_WIDTH / 2, y + 18, GOLD);
+        g.fill(x + 14, y + 43, x + 17, y + 188, PAGE_COLORS[page]);
+        g.text(font, Component.literal(PAGES[page][0]), x + 27, y + 47, TEXT);
         for (int i = 1; i < PAGES[page].length; i++) {
-            g.text(font, Component.literal(PAGES[page][i]), x + 30, y + 54 + i * 12, 0xFF60462C);
+            g.text(font, Component.literal(PAGES[page][i]), x + 27, y + 48 + i * 16, MUTED);
         }
-        g.centeredText(font, Component.literal((page + 1) + " / " + PAGES.length),
-                x + 98, y + 168, 0xFFE3C58D);
+        String pageLabel = "TRANG " + (page + 1) + " / " + PAGES.length;
+        g.text(font, Component.literal(pageLabel), x + PANEL_WIDTH - 14 - font.width(pageLabel), y + 184, GOLD);
         super.extractRenderState(g, mouseX, mouseY, partialTick);
     }
 
@@ -119,7 +117,5 @@ public final class OmniBookInfoScreen extends Screen {
     }
 
     @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
+    public boolean isPauseScreen() { return false; }
 }

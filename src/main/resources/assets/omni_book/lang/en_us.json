@@ -1,8 +1,7 @@
 {
   "item.omni_book.omni_book": "Omni Book",
-  "item.omni_book.omni_book.description": "Open the book to control power, agility, mining and protection.",
-  "key.category.omni_book": "OmniBook Skills",
-  "key.omni_book.uyap": "Overwhelming Pressure",
-  "key.omni_book.rift": "Space Rift",
-  "key.omni_book.air_walk": "Air Walk"
+  "item.omni_book.omni_book.description": "Open the book to control power, speed, mining and protection.",
+  "key.category.omni_book": "Omni Book",
+  "key.omni_book.time_stop": "Time Stop",
+  "key.omni_book.rift": "Space Rift"
 }

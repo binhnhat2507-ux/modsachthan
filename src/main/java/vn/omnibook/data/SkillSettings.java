@@ -9,18 +9,18 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import vn.omnibook.OmniBookMod;
 
-/** Skill ranges chosen by the player, saved with the player and synced to their client. */
-public record SkillSettings(int uyRadius, int riftDistance) {
-    public static final SkillSettings DEFAULT = new SkillSettings(20, 50);
+/** Special-skill ranges saved per player and synced to their client. The legacy uy_radius save key is retained for compatibility. */
+public record SkillSettings(int timeStopRadius, int riftDistance) {
+    public static final SkillSettings DEFAULT = new SkillSettings(20, 10);
 
     public static final Codec<SkillSettings> CODEC = RecordCodecBuilder.create(instance -> instance.group(
-            Codec.INT.optionalFieldOf("uy_radius", 20).forGetter(SkillSettings::uyRadius),
-            Codec.INT.optionalFieldOf("rift_distance", 50).forGetter(SkillSettings::riftDistance)
+            Codec.INT.optionalFieldOf("uy_radius", 20).forGetter(SkillSettings::timeStopRadius),
+            Codec.INT.optionalFieldOf("rift_distance", 10).forGetter(SkillSettings::riftDistance)
     ).apply(instance, SkillSettings::new));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, SkillSettings> STREAM_CODEC = StreamCodec.of(
             (buffer, value) -> {
-                buffer.writeVarInt(value.uyRadius());
+                buffer.writeVarInt(value.timeStopRadius());
                 buffer.writeVarInt(value.riftDistance());
             },
             buffer -> new SkillSettings(buffer.readVarInt(), buffer.readVarInt()));

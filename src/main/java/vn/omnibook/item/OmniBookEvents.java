@@ -27,6 +27,7 @@ import net.minecraft.network.chat.Component;
 import vn.omnibook.OmniBookMod;
 import vn.omnibook.data.OmniBookState;
 import vn.omnibook.data.OmniBookStateAccess;
+import vn.omnibook.skill.CultivationSkills;
 
 public final class OmniBookEvents {
     private OmniBookEvents() {}
@@ -83,7 +84,7 @@ public final class OmniBookEvents {
 
             // Compact action-bar HUD: refresh twice per second while an ability is active or cooling down.
             if (now % 10L == 0L && !HudPause.isPaused(player, now)) {
-                String hud = buildHud(state, now);
+                String hud = buildHud(player, state, now);
                 if (!hud.isEmpty()) {
                     player.sendOverlayMessage(Component.literal(hud));
                 }
@@ -115,13 +116,15 @@ public final class OmniBookEvents {
         }
     }
 
-    private static String buildHud(OmniBookState state, long now) {
+    private static String buildHud(ServerPlayer player, OmniBookState state, long now) {
         java.util.List<String> parts = new java.util.ArrayList<>();
         addHudPart(parts, "CẬN TỬ", state.nearDeathEndsAt(), state.nearDeathReadyAt(), now);
-        addHudPart(parts, "Lực x" + state.damageLevel(), state.damageEndsAt(), state.damageReadyAt(), now);
+        addHudPart(parts, "ST x" + state.damageLevel(), state.damageEndsAt(), state.damageReadyAt(), now);
         addHudPart(parts, "Tốc x" + state.speedLevel(), state.speedEndsAt(), state.speedReadyAt(), now);
         addHudPart(parts, "Đào x" + state.miningLevel(), state.miningEndsAt(), state.miningReadyAt(), now);
         addHudPart(parts, "Khiên", state.shieldEndsAt(), state.shieldReadyAt(), now);
+        String timeStop = CultivationSkills.timeStopHud(player);
+        if (!timeStop.isEmpty()) parts.add(timeStop);
         return parts.isEmpty() ? "" : "§b✦ " + String.join(" §8• §f", parts);
     }
 

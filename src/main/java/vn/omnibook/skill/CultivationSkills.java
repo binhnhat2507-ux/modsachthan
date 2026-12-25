@@ -1,170 +1,384 @@
 package vn.omnibook.skill;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.AABB;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.phys.Vec3;
 import vn.omnibook.OmniBookMod;
+import vn.omnibook.data.OmniBookState;
+import vn.omnibook.data.OmniBookStateAccess;
 import vn.omnibook.data.SkillSettings;
+import vn.omnibook.data.TimeStopSync;
 import vn.omnibook.item.HudPause;
 
-/** Server-authoritative gameplay logic for Uy Ap, Space Rift and Air Walk. */
+/** Server-authoritative special skills: tick-level circular time stop and exact-distance space rifts. */
 public final class CultivationSkills {
     private CultivationSkills() {}
-    private static final Map<UUID, Long> UY_END = new ConcurrentHashMap<>(), UY_READY = new ConcurrentHashMap<>();
-    private static final Map<UUID, Rift> RIFTS = new ConcurrentHashMap<>();
-    private static final Set<UUID> AIR_WALK = ConcurrentHashMap.newKeySet();
-    private record Rift(ServerLevel level, Vec3 center, Vec3 destination, Vec3 normal, long expires) {}
+
+    private static final int TIME_STOP_DURATION_TICKS = 20 * 20;
+    /** 20 seconds active + 30 seconds cooldown after the effect ends. */
+    private static final int TIME_STOP_COOLDOWN_TICKS = TIME_STOP_DURATION_TICKS + 30 * 20;
+    private static final int TIME_STOP_POST_COOLDOWN_TICKS = 30 * 20;
+    private static final int RIFT_DURATION_TICKS = 15 * 20;
+
+    private static final Map<UUID, TimeStop> TIME_STOPS = new HashMap<>();
+    private static final Map<UUID, Rift> RIFTS = new HashMap<>();
+
+    private record TimeStop(ServerLevel level, Vec3 center, int radius, long expiresAt) {}
+    private record Rift(ServerLevel level, Vec3 center, Vec3 destination, Vec3 normal, long expiresAt) {}
 
     public static void register() {
-        // Flight is saved in the player data, so switch it off before the player is saved.
+        TimeStopSync.register();
+
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
-            UUID id = handler.getPlayer().getUUID();
-            if (AIR_WALK.remove(id)) restoreFlight(handler.getPlayer());
-            RIFTS.remove(id);
+            ServerPlayer player = handler.getPlayer();
+            clearTimeStop(player, true);
+            RIFTS.remove(player.getUUID());
         });
-        // Closing a world saves players before disconnecting them, so switch flight off first.
-        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
-            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                if (AIR_WALK.remove(p.getUUID())) restoreFlight(p);
-            }
-        });
-        // These times belong to one world; do not carry them into the next one.
+
+        ServerLifecycleEvents.SERVER_STOPPING.register(CultivationSkills::clearAllTimeStops);
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
-            UY_END.clear(); UY_READY.clear(); RIFTS.clear(); AIR_WALK.clear();
+            TIME_STOPS.clear();
+            RIFTS.clear();
         });
+
         ServerTickEvents.END_SERVER_TICK.register(server -> {
-            long now = server.overworld().getGameTime();
-            for (ServerPlayer p : server.getPlayerList().getPlayers()) tick(p, now);
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                tickPlayer(player);
+            }
+            tickTimeStopVisuals();
         });
     }
-    private static SkillSettings settings(ServerPlayer p) {
-        SkillSettings saved = p.getAttached(SkillSettings.TYPE);
+
+    private static SkillSettings settings(ServerPlayer player) {
+        SkillSettings saved = player.getAttached(SkillSettings.TYPE);
         return saved == null ? SkillSettings.DEFAULT : saved;
     }
-    private static boolean hasBook(ServerPlayer p) { return p.getOffhandItem().is(OmniBookMod.OMNI_BOOK); }
-    private static void requireBook(ServerPlayer p) { HudPause.show(p, "§cHãy cầm Quyển Sách Toàn Năng ở tay trái."); }
-    private static long seconds(long ticks) { return Math.max(0, (ticks + 19) / 20); }
 
-    public static void castUyAp(ServerPlayer p) {
-        if (!hasBook(p)) { requireBook(p); return; }
-        long now = p.level().getServer().overworld().getGameTime(), ready = UY_READY.getOrDefault(p.getUUID(), 0L);
-        if (now < ready) { HudPause.show(p, "§cUy Áp hồi chiêu: " + seconds(ready-now) + " giây."); return; }
-        UY_END.put(p.getUUID(), now + 400L); UY_READY.put(p.getUUID(), now + 1000L);
-        HudPause.show(p, "§5✦ Uy Áp khai mở trong 20 giây!");
+    private static boolean hasBook(ServerPlayer player) {
+        return player.getOffhandItem().is(OmniBookMod.OMNI_BOOK);
     }
-    public static void setUyRadius(ServerPlayer p, int radius) { p.setAttached(SkillSettings.TYPE, new SkillSettings(radius, settings(p).riftDistance())); HudPause.show(p, "§5Bán kính Uy Áp: " + radius + " block."); }
-    public static void setRiftDistance(ServerPlayer p, int distance) { p.setAttached(SkillSettings.TYPE, new SkillSettings(settings(p).uyRadius(), distance)); HudPause.show(p, "§aKhoảng cách cổng: " + distance + " block."); }
 
-    public static void castRift(ServerPlayer p) {
-        if (!hasBook(p)) { requireBook(p); return; }
-        Vec3 look = p.getLookAngle().normalize();
-        int distance = settings(p).riftDistance();
-        Vec3 destination = p.position().add(look.scale(distance));
-        Vec3 normal = new Vec3(look.x, 0, look.z).normalize();
-        if (normal.lengthSqr() < 0.001) normal = new Vec3(0, 0, 1);
-        Vec3 center = p.position().add(normal.scale(2.0)).add(0, p.getBbHeight() * .55, 0);
-        RIFTS.put(p.getUUID(), new Rift((ServerLevel)p.level(), center, destination, normal, p.level().getGameTime()+300L));
-        HudPause.show(p, "§a✦ Cổng không gian đã mở. Hãy bước xuyên qua!");
+    private static void requireBook(ServerPlayer player) {
+        HudPause.show(player, "§cHãy cầm Quyển Sách Toàn Năng ở tay trái.");
     }
-    public static void toggleAirWalk(ServerPlayer p) {
-        if (!hasBook(p)) { requireBook(p); return; }
-        UUID id=p.getUUID();
-        if (AIR_WALK.remove(id)) {
-            restoreFlight(p);
-            HudPause.show(p,"§7Đạp Không Mà Đi đã tắt.");
+
+    private static long seconds(long ticks) {
+        return Math.max(0, (ticks + 19) / 20);
+    }
+
+    /** Starts a tick-level freeze. No entity AI, position, velocity or NBT fields are mutated. */
+    public static void castTimeStop(ServerPlayer player) {
+        if (!hasBook(player)) {
+            requireBook(player);
+            return;
+        }
+
+        long levelNow = player.level().getGameTime();
+        UUID id = player.getUUID();
+        TimeStop active = TIME_STOPS.get(id);
+        if (active != null && active.level() == player.level() && levelNow < active.expiresAt()) {
+            HudPause.show(player, "§bNgưng Đọng Thời Gian đang hoạt động: "
+                    + seconds(active.expiresAt() - levelNow) + " giây.");
+            return;
+        }
+        if (active != null) clearTimeStop(player, false);
+
+        OmniBookState state = OmniBookStateAccess.get(player);
+        long now = OmniBookStateAccess.now(player);
+        long readyAt = state.timeStopReadyAt();
+        if (now < readyAt) {
+            HudPause.show(player, "§cNgưng Đọng Thời Gian hồi chiêu: "
+                    + seconds(readyAt - now) + " giây.");
+            return;
+        }
+
+        int radius = settings(player).timeStopRadius();
+        Vec3 center = player.position();
+        long expiresAt = levelNow + TIME_STOP_DURATION_TICKS;
+        TIME_STOPS.put(id, new TimeStop((ServerLevel) player.level(), center, radius, expiresAt));
+        player.setAttached(TimeStopSync.TYPE,
+                TimeStopSync.active(center.x, center.y, center.z, radius, expiresAt));
+        OmniBookStateAccess.set(player, state.withTimeStopReadyAt(now + TIME_STOP_COOLDOWN_TICKS));
+
+        HudPause.show(player, "§b✦ NGƯNG ĐỌNG THỜI GIAN! §fBán kính " + radius
+                + " block trong 20 giây. Hồi chiêu 30 giây sau khi kết thúc.");
+    }
+
+    public static String timeStopHud(ServerPlayer player) {
+        long levelNow = player.level().getGameTime();
+        TimeStop active = TIME_STOPS.get(player.getUUID());
+        if (active != null && active.level() == player.level() && levelNow < active.expiresAt()) {
+            return "§bĐÓNG BĂNG " + clock(active.expiresAt() - levelNow);
+        }
+        long readyAt = OmniBookStateAccess.get(player).timeStopReadyAt();
+        long now = OmniBookStateAccess.now(player);
+        if (now < readyAt) return "§cĐÓNG BĂNG CD " + clock(readyAt - now);
+        return "";
+    }
+
+    public static String timeStopStatus(ServerPlayer player) {
+        long levelNow = player.level().getGameTime();
+        TimeStop active = TIME_STOPS.get(player.getUUID());
+        if (active != null && active.level() == player.level() && levelNow < active.expiresAt()) {
+            return "§aNgưng Đọng Thời Gian — đang hoạt động: "
+                    + seconds(active.expiresAt() - levelNow) + " giây";
+        }
+        long now = OmniBookStateAccess.now(player);
+        long readyAt = OmniBookStateAccess.get(player).timeStopReadyAt();
+        if (now < readyAt) {
+            return "§cNgưng Đọng Thời Gian — hồi chiêu: " + seconds(readyAt - now) + " giây";
+        }
+        return "§fNgưng Đọng Thời Gian — sẵn sàng";
+    }
+
+    private static String clock(long ticks) {
+        long totalSeconds = seconds(ticks);
+        return String.format(java.util.Locale.ROOT, "%02d:%02d", totalSeconds / 60L, totalSeconds % 60L);
+    }
+
+    public static void setTimeStopRadius(ServerPlayer player, int radius) {
+        int clamped = Math.max(10, Math.min(50, radius));
+        SkillSettings current = settings(player);
+        player.setAttached(SkillSettings.TYPE, new SkillSettings(clamped, current.riftDistance()));
+        HudPause.show(player, "§bBán kính ngưng đọng: " + clamped + " block.");
+    }
+
+    public static void setRiftDistance(ServerPlayer player, int distance) {
+        int clamped = Math.max(1, Math.min(100, distance));
+        SkillSettings current = settings(player);
+        player.setAttached(SkillSettings.TYPE, new SkillSettings(current.timeStopRadius(), clamped));
+        HudPause.show(player, "§aBlock đích của cổng: block thứ " + clamped + ".");
+    }
+
+    /** Opens a short-lived portal. The portal block is block 1; the exit is the Nth voxel along the horizontal look direction. */
+    public static void castRift(ServerPlayer player) {
+        if (!hasBook(player)) {
+            requireBook(player);
+            return;
+        }
+
+        Vec3 look = player.getLookAngle();
+        Vec3 horizontal = new Vec3(look.x, 0.0, look.z);
+        if (horizontal.lengthSqr() < 1.0E-6) {
+            double yaw = Math.toRadians(player.getYRot());
+            horizontal = new Vec3(-Math.sin(yaw), 0.0, Math.cos(yaw));
         } else {
-            AIR_WALK.add(id); p.getAbilities().mayfly=true; p.getAbilities().flying=true; p.onUpdateAbilities();
-            HudPause.show(p,"§b✦ Đạp Không Mà Đi đã khai mở.");
+            horizontal = horizontal.normalize();
         }
+
+        int destinationBlock = settings(player).riftDistance();
+        Vec3 normal = horizontal;
+        // The portal's own block is counted as block 1. A voxel traversal chooses
+        // the exact Nth block even when the player is looking diagonally.
+        Vec3 portalBase = player.position().add(normal.scale(2.0));
+        // No collision, ground, liquid, height-map or world-border validation by design.
+        Vec3 destination = nthBlockAlongDirection(portalBase, normal, destinationBlock);
+        Vec3 center = portalBase.add(0.0, player.getBbHeight() * 0.55, 0.0);
+        long expires = player.level().getGameTime() + RIFT_DURATION_TICKS;
+        RIFTS.put(player.getUUID(), new Rift((ServerLevel) player.level(), center, destination, normal, expires));
+        HudPause.show(player, "§a✦ Cổng đã mở: điểm đến tại block thứ " + destinationBlock + ". Hãy bước qua!");
     }
 
-    private static void tick(ServerPlayer p, long now) {
-        UUID id=p.getUUID();
-        if (!hasBook(p)) {
-            if (AIR_WALK.remove(id)) restoreFlight(p);
-            RIFTS.remove(id); return;
-        }
-        Long end=UY_END.get(id);
-        if (end!=null && now<end) {
-            int radius=settings(p).uyRadius();
-            for (LivingEntity e:p.level().getEntitiesOfClass(LivingEntity.class,p.getBoundingBox().inflate(radius),
-                    e->e!=p && !(e instanceof ServerPlayer) && e.isAlive() && !e.isAlliedTo(p))) {
-                e.addEffect(new MobEffectInstance(MobEffects.SLOWNESS,25,e.getMaxHealth()>=100?0:1,true,true,true));
-                if(now%8==0) ((ServerLevel)p.level()).sendParticles(ParticleTypes.REVERSE_PORTAL,e.getX(),e.getY()+e.getBbHeight(),e.getZ(),3,.3,.15,.3,.01);
-            }
-            if(now%5==0) ((ServerLevel)p.level()).sendParticles(ParticleTypes.PORTAL,p.getX(),p.getY()+.15,p.getZ(),16,radius/3.0,.1,radius/3.0,.03);
-        } else if(end!=null) { UY_END.remove(id); HudPause.show(p,"§5Uy Áp kết thúc. Hồi chiêu 30 giây."); }
+    private static Vec3 nthBlockAlongDirection(Vec3 origin, Vec3 direction, int ordinal) {
+        BlockPos start = BlockPos.containing(origin);
+        int blockX = start.getX();
+        int blockZ = start.getZ();
+        if (ordinal <= 1) return new Vec3(blockX + 0.5, origin.y, blockZ + 0.5);
 
-        Rift r=RIFTS.get(id);
-        if(r!=null) {
-            if(now>r.expires() || p.level()!=r.level()) RIFTS.remove(id);
-            else {
-                drawRift(r);
-                Vec3 pos=p.position();
-                if(new Vec3(pos.x-r.center().x,0,pos.z-r.center().z).lengthSqr()<1.2 && Math.abs(p.getY()+p.getBbHeight()*.5-r.center().y)<1.5) {
-                    Vec3 dest=safeDestination(p,r.level(),r.destination());
-                    if(dest==null) HudPause.show(p,"§cĐiểm đến không an toàn; cổng đã đóng.");
-                    else {
-                        p.teleportTo(r.level(),dest.x,dest.y,dest.z,Set.of(),p.getYRot(),p.getXRot(),true);
-                        p.resetFallDistance();
-                        r.level().sendParticles(ParticleTypes.REVERSE_PORTAL,pos.x,pos.y+1,pos.z,45,.6,1,.6,.08);
-                        r.level().sendParticles(ParticleTypes.PORTAL,dest.x,dest.y+1,dest.z,60,.7,1,.7,.1);
-                        HudPause.show(p,"§aĐã xuyên qua không gian!");
-                    }
-                    RIFTS.remove(id);
+        int stepX = direction.x > 0.0 ? 1 : direction.x < 0.0 ? -1 : 0;
+        int stepZ = direction.z > 0.0 ? 1 : direction.z < 0.0 ? -1 : 0;
+        double tDeltaX = stepX == 0 ? Double.POSITIVE_INFINITY : 1.0 / Math.abs(direction.x);
+        double tDeltaZ = stepZ == 0 ? Double.POSITIVE_INFINITY : 1.0 / Math.abs(direction.z);
+        double tMaxX = stepX > 0 ? (blockX + 1.0 - origin.x) / direction.x
+                : stepX < 0 ? (origin.x - blockX) / -direction.x : Double.POSITIVE_INFINITY;
+        double tMaxZ = stepZ > 0 ? (blockZ + 1.0 - origin.z) / direction.z
+                : stepZ < 0 ? (origin.z - blockZ) / -direction.z : Double.POSITIVE_INFINITY;
+
+        for (int block = 1; block < ordinal; block++) {
+            if (tMaxX < tMaxZ - 1.0E-9) {
+                blockX += stepX;
+                tMaxX += tDeltaX;
+            } else if (tMaxZ < tMaxX - 1.0E-9) {
+                blockZ += stepZ;
+                tMaxZ += tDeltaZ;
+            } else {
+                // A perfect corner crossing enters the next diagonal block in one step.
+                blockX += stepX;
+                blockZ += stepZ;
+                tMaxX += tDeltaX;
+                tMaxZ += tDeltaZ;
+            }
+        }
+        return new Vec3(blockX + 0.5, origin.y, blockZ + 0.5);
+    }
+
+    private static void tickPlayer(ServerPlayer player) {
+        UUID id = player.getUUID();
+        long now = player.level().getGameTime();
+
+        if (!player.isAlive() || !hasBook(player)) {
+            clearTimeStop(player, true);
+            RIFTS.remove(id);
+            return;
+        }
+
+        TimeStop timeStop = TIME_STOPS.get(id);
+        if (timeStop != null) {
+            boolean dimensionChanged = player.level() != timeStop.level();
+            boolean expired = timeStop.level().getGameTime() >= timeStop.expiresAt();
+            if (dimensionChanged || expired) {
+                clearTimeStop(player, dimensionChanged && !expired);
+                if (expired) {
+                    HudPause.show(player, "§7Ngưng Đọng Thời Gian kết thúc. Hồi chiêu còn 30 giây.");
                 }
             }
         }
-        if(AIR_WALK.contains(id)) {
-            if(!p.getAbilities().mayfly) { p.getAbilities().mayfly=true; p.getAbilities().flying=true; p.onUpdateAbilities(); }
-            if(p.tickCount%6==0 && p.getDeltaMovement().horizontalDistanceSqr()>.0025) {
-                ServerLevel l=(ServerLevel)p.level(); double y=p.getY()+.03;
-                l.sendParticles(ParticleTypes.SPLASH,p.getX(),y,p.getZ(),5,.22,.01,.22,.01);
-                l.sendParticles(ParticleTypes.BUBBLE,p.getX(),y+.02,p.getZ(),3,.18,.01,.18,.005);
+
+        Rift rift = RIFTS.get(id);
+        if (rift == null) return;
+        if (now > rift.expiresAt() || player.level() != rift.level()) {
+            RIFTS.remove(id);
+            return;
+        }
+
+        drawRift(rift);
+        Vec3 position = player.position();
+        Vec3 toGate = new Vec3(position.x - rift.center().x, 0.0, position.z - rift.center().z);
+        if (toGate.lengthSqr() < 1.2
+                && Math.abs(player.getY() + player.getBbHeight() * 0.5 - rift.center().y) < 1.5) {
+            Vec3 origin = player.position();
+            Vec3 destination = rift.destination();
+            player.teleportTo(rift.level(), destination.x, destination.y, destination.z,
+                    Set.of(), player.getYRot(), player.getXRot(), true);
+            player.resetFallDistance();
+            rift.level().sendParticles(ParticleTypes.REVERSE_PORTAL,
+                    origin.x, origin.y + 1.0, origin.z, 45, 0.6, 1.0, 0.6, 0.08);
+            rift.level().sendParticles(ParticleTypes.PORTAL,
+                    destination.x, destination.y + 1.0, destination.z, 60, 0.7, 1.0, 0.7, 0.1);
+            HudPause.show(player, "§aĐã đến block thứ " + settings(player).riftDistance() + "!");
+            RIFTS.remove(id);
+        }
+    }
+
+    /**
+     * Called by TickManagerMixin on both logical sides. Skipping the entity at the level's
+     * tick-manager gate pauses its complete tick (AI, physics, projectile logic, TNT fuse,
+     * effects and timers) without writing NoAI or zero velocity into entity data.
+     */
+    public static boolean shouldFreezeEntity(Entity entity) {
+        if (entity == null || entity.isRemoved() || entity instanceof Player) return false;
+        // Never freeze a vehicle carrying a player, or an entity inside that vehicle's
+        // passenger tree. Checking the root prevents nested passenger chains being caught.
+        Entity rootVehicle = entity.getRootVehicle();
+        if (rootVehicle.countPlayerPassengers() > 0) return false;
+
+        if (!(entity instanceof Enemy) && !(entity instanceof Projectile) && !(entity instanceof PrimedTnt)) {
+            return false;
+        }
+
+        if (entity.level().isClientSide()) {
+            // TimeStopSync is non-persistent and synced to every client for smooth client rendering.
+            for (Player owner : entity.level().players()) {
+                TimeStopSync sync = owner.getAttached(TimeStopSync.TYPE);
+                if (sync == null || !sync.active() || entity.level().getGameTime() >= sync.expiresAt()) continue;
+                if (insideTimeStop(entity, sync.centerX(), sync.centerY(), sync.centerZ(), sync.radius())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        for (TimeStop stop : TIME_STOPS.values()) {
+            if (stop.level() != entity.level() || stop.level().getGameTime() >= stop.expiresAt()) continue;
+            if (insideTimeStop(entity, stop.center().x, stop.center().y, stop.center().z, stop.radius())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean insideTimeStop(Entity entity, double centerX, double centerY, double centerZ, int radius) {
+        double dx = entity.getX() - centerX;
+        double dz = entity.getZ() - centerZ;
+        return dx * dx + dz * dz <= (double) radius * radius
+                && Math.abs(entity.getY() - centerY) <= radius;
+    }
+
+    private static void tickTimeStopVisuals() {
+        for (TimeStop stop : TIME_STOPS.values()) {
+            if (stop.level().getGameTime() % 5L == 0L) drawTimeStop(stop);
+        }
+    }
+
+    private static void clearTimeStop(ServerPlayer player, boolean startPostCooldown) {
+        TimeStop removed = TIME_STOPS.remove(player.getUUID());
+        if (removed != null && startPostCooldown) {
+            OmniBookState state = OmniBookStateAccess.get(player);
+            long readyAt = OmniBookStateAccess.now(player) + TIME_STOP_POST_COOLDOWN_TICKS;
+            OmniBookStateAccess.set(player, state.withTimeStopReadyAt(readyAt));
+        }
+        if (TimeStopSync.TYPE != null) {
+            TimeStopSync current = player.getAttached(TimeStopSync.TYPE);
+            if (current != null && current.active()) {
+                player.setAttached(TimeStopSync.TYPE, TimeStopSync.INACTIVE);
             }
         }
     }
-    // Rebuild flight from the current game mode, which may have changed while Air Walk was on.
-    private static void restoreFlight(ServerPlayer p) {
-        boolean wasFlying = p.getAbilities().flying;
-        p.gameMode.getGameModeForPlayer().updatePlayerAbilities(p.getAbilities());
-        if (p.isCreative()) p.getAbilities().flying = wasFlying;
-        p.onUpdateAbilities();
-    }
-    private static Vec3 safeDestination(ServerPlayer p,ServerLevel level,Vec3 wanted) {
-        int x=BlockPos.containing(wanted).getX(), z=BlockPos.containing(wanted).getZ(), y0=BlockPos.containing(wanted).getY();
-        // Load the target chunk first: an unloaded chunk reports no collision at all.
-        level.getChunk(x >> 4, z >> 4);
-        for(int i=0;i<=8;i++) {
-            Vec3 at=new Vec3(x+.5,y0-i,z+.5); AABB box=p.getBoundingBox().move(at.subtract(p.position()));
-            if(level.getWorldBorder().isWithinBounds(at) && level.noCollision(p,box) && !level.containsAnyLiquid(box)
-                    && level.getBlockState(BlockPos.containing(at.x,at.y-.1,at.z)).isSolid()) return at;
+
+    private static void clearAllTimeStops(MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            clearTimeStop(player, true);
         }
-        return null;
+        TIME_STOPS.clear();
     }
-    private static void drawRift(Rift r) {
-        Vec3 c=r.center(); ServerLevel l=r.level();
-        Vec3 right = new Vec3(-r.normal().z, 0, r.normal().x);
-        for(int i=0;i<24;i++) {
-            double a=Math.PI*2*i/24.0;
-            Vec3 point = c.add(right.scale(Math.cos(a)*.85)).add(0, Math.sin(a)*1.45, 0);
-            l.sendParticles(ParticleTypes.END_ROD,point.x,point.y,point.z,1,.02,.02,.02,.003);
-            l.sendParticles(ParticleTypes.ELECTRIC_SPARK,point.x,point.y,point.z,2,.04,.05,.04,.02);
-            l.sendParticles(ParticleTypes.PORTAL,point.x,point.y,point.z,2,.04,.05,.04,.02);
+
+    private static void drawTimeStop(TimeStop stop) {
+        Vec3 center = stop.center();
+        double radius = stop.radius();
+        for (int i = 0; i < 48; i++) {
+            double angle = Math.PI * 2.0 * i / 48.0;
+            double x = center.x + Math.cos(angle) * radius;
+            double z = center.z + Math.sin(angle) * radius;
+            stop.level().sendParticles(ParticleTypes.END_ROD, x, center.y + 0.15, z,
+                    1, 0.02, 0.04, 0.02, 0.0);
+            if (i % 4 == 0) {
+                stop.level().sendParticles(ParticleTypes.REVERSE_PORTAL, x, center.y + 0.2, z,
+                        2, 0.08, 0.12, 0.08, 0.01);
+            }
         }
-        l.sendParticles(ParticleTypes.REVERSE_PORTAL,c.x,c.y,c.z,8,.25,.7,.08,.06);
+    }
+
+    private static void drawRift(Rift rift) {
+        Vec3 center = rift.center();
+        ServerLevel level = rift.level();
+        Vec3 right = new Vec3(-rift.normal().z, 0.0, rift.normal().x);
+        for (int i = 0; i < 24; i++) {
+            double angle = Math.PI * 2.0 * i / 24.0;
+            Vec3 point = center.add(right.scale(Math.cos(angle) * 0.85))
+                    .add(0.0, Math.sin(angle) * 1.45, 0.0);
+            level.sendParticles(ParticleTypes.END_ROD, point.x, point.y, point.z,
+                    1, 0.02, 0.02, 0.02, 0.003);
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, point.x, point.y, point.z,
+                    2, 0.04, 0.05, 0.04, 0.02);
+            level.sendParticles(ParticleTypes.PORTAL, point.x, point.y, point.z,
+                    2, 0.04, 0.05, 0.04, 0.02);
+        }
+        level.sendParticles(ParticleTypes.REVERSE_PORTAL, center.x, center.y, center.z,
+                8, 0.25, 0.7, 0.08, 0.06);
     }
 }

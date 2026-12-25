@@ -3,7 +3,7 @@
   "id": "omni_book",
   "version": "${version}",
   "name": "Quyển Sách Toàn Năng",
-  "description": "Quyển Sách Toàn Năng với Uy Áp, Xé Rách Không Gian và Đạp Không Mà Đi.",
+  "description": "Quyển Sách Toàn Năng với ngưng đọng thời gian, cổng không gian và các năng lực chiến đấu.",
   "authors": ["OpenAI", "Người chơi"],
   "license": "MIT",
   "icon": "assets/omni_book/icon.png",
