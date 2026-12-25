@@ -1,5 +1,6 @@
 package vn.omnibook.skill;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -13,12 +14,19 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import vn.omnibook.OmniBookMod;
+import vn.omnibook.data.CultivationSkillState;
 import vn.omnibook.data.OmniBookState;
 import vn.omnibook.data.OmniBookStateAccess;
 import vn.omnibook.data.SkillSettings;
@@ -34,6 +42,8 @@ public final class CultivationSkills {
     private static final int TIME_STOP_COOLDOWN_TICKS = TIME_STOP_DURATION_TICKS + 30 * 20;
     private static final int TIME_STOP_POST_COOLDOWN_TICKS = 30 * 20;
     private static final int RIFT_DURATION_TICKS = 15 * 20;
+    private static final int TRACKING_RADIUS = 50;
+    private static final double TRACKING_RADIUS_SQR = TRACKING_RADIUS * TRACKING_RADIUS;
 
     private static final Map<UUID, TimeStop> TIME_STOPS = new HashMap<>();
     private static final Map<UUID, Rift> RIFTS = new HashMap<>();
@@ -79,6 +89,109 @@ public final class CultivationSkills {
 
     private static long seconds(long ticks) {
         return Math.max(0, (ticks + 19) / 20);
+    }
+
+    private static CultivationSkillState cultivationState(ServerPlayer player) {
+        CultivationSkillState saved = player.getAttached(CultivationSkillState.TYPE);
+        return saved == null ? CultivationSkillState.DEFAULT : saved;
+    }
+
+    private static boolean canStartTimedSkill(ServerPlayer player, String label,
+                                              long activeUntil, long readyAt, long now) {
+        if (now < activeUntil) {
+            HudPause.show(player, "§e" + label + " đang hoạt động: " + seconds(activeUntil - now) + " giây.");
+            return false;
+        }
+        if (now < readyAt) {
+            HudPause.show(player, "§c" + label + " hồi chiêu: " + seconds(readyAt - now) + " giây.");
+            return false;
+        }
+        return true;
+    }
+
+    /** Highlights living entities in a true 50-block sphere for 50 seconds. */
+    public static void castTracking(ServerPlayer player) {
+        if (!hasBook(player)) {
+            requireBook(player);
+            return;
+        }
+        long now = OmniBookStateAccess.now(player);
+        CultivationSkillState state = cultivationState(player);
+        if (!canStartTimedSkill(player, "Truy Vết", state.trackingEndsAt(), state.trackingReadyAt(), now)) return;
+
+        player.setAttached(CultivationSkillState.TYPE, state.startTracking(now));
+        HudPause.show(player, "§b✦ TRUY VẾT! §fHiển thị sinh vật trong hình cầu bán kính 50 block, kéo dài 50 giây. Hồi chiêu 20 giây sau khi kết thúc.");
+    }
+
+    /** Kills every non-player living entity in a 50-block sphere around the caster. */
+    public static void castExecution(ServerPlayer player) {
+        if (!hasBook(player)) {
+            requireBook(player);
+            return;
+        }
+        long now = OmniBookStateAccess.now(player);
+        CultivationSkillState state = cultivationState(player);
+        if (now < state.executionReadyAt()) {
+            HudPause.show(player, "§cDiệt Sát hồi chiêu: " + seconds(state.executionReadyAt() - now) + " giây.");
+            return;
+        }
+
+        ServerLevel level = (ServerLevel) player.level();
+        Vec3 center = player.position();
+        AABB searchBox = player.getBoundingBox().inflate(TRACKING_RADIUS);
+        ArrayList<LivingEntity> targets = new ArrayList<>(level.getEntitiesOfClass(LivingEntity.class, searchBox,
+                target -> target != player && !(target instanceof Player) && !(target instanceof ArmorStand) && target.isAlive()
+                        && target.position().distanceToSqr(center) <= TRACKING_RADIUS_SQR));
+
+        int killed = 0;
+        for (LivingEntity target : targets) {
+            if (!target.isRemoved() && target.isAlive()) {
+                target.kill(level);
+                killed++;
+            }
+        }
+        player.setAttached(CultivationSkillState.TYPE, state.startExecution(now));
+        HudPause.show(player, "§4✦ DIỆT SÁT! §fĐã tiêu diệt " + killed
+                + " sinh vật trong hình cầu bán kính 50 block. Hồi chiêu 30 giây.");
+    }
+
+    /** Turns the caster invisible and protects them from hostile-mob attacks for 100 seconds. */
+    public static void castStealth(ServerPlayer player) {
+        if (!hasBook(player)) {
+            requireBook(player);
+            return;
+        }
+        long now = OmniBookStateAccess.now(player);
+        CultivationSkillState state = cultivationState(player);
+        if (!canStartTimedSkill(player, "Ẩn Thân", state.stealthEndsAt(), state.stealthReadyAt(), now)) return;
+
+        player.setAttached(CultivationSkillState.TYPE, state.startStealth(now));
+        player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 100 * 20, 0, false, false, true));
+        HudPause.show(player, "§5✦ ẨN THÂN! §fTàng hình và miễn sát thương từ quái tấn công trong 100 giây. Hồi chiêu 50 giây sau khi kết thúc.");
+    }
+
+    /** Fully heals the player and clears harmful effects; harmful effects are also purged while active. */
+    public static void castRestoration(ServerPlayer player) {
+        if (!hasBook(player)) {
+            requireBook(player);
+            return;
+        }
+        long now = OmniBookStateAccess.now(player);
+        CultivationSkillState state = cultivationState(player);
+        if (!canStartTimedSkill(player, "Hồi Phục", state.restorationEndsAt(), state.restorationReadyAt(), now)) return;
+
+        player.setHealth(player.getMaxHealth());
+        removeHarmfulEffects(player);
+        player.setAttached(CultivationSkillState.TYPE, state.startRestoration(now));
+        HudPause.show(player, "§d✦ HỒI PHỤC! §fMáu đã hồi đầy, hiệu ứng xấu được thanh tẩy trong 200 giây. Hồi chiêu 50 giây sau khi kết thúc.");
+    }
+
+    private static void removeHarmfulEffects(ServerPlayer player) {
+        for (MobEffectInstance effect : new ArrayList<>(player.getActiveEffects())) {
+            if (effect.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) {
+                player.removeEffect(effect.getEffect());
+            }
+        }
     }
 
     /** Starts a tick-level freeze. No entity AI, position, velocity or NBT fields are mutated. */
@@ -228,6 +341,7 @@ public final class CultivationSkills {
     }
 
     private static void tickPlayer(ServerPlayer player) {
+        tickAdvancedSkills(player);
         UUID id = player.getUUID();
         long now = player.level().getGameTime();
 
@@ -273,6 +387,54 @@ public final class CultivationSkills {
             HudPause.show(player, "§aĐã đến block thứ " + settings(player).riftDistance() + "!");
             RIFTS.remove(id);
         }
+    }
+
+    private static void tickAdvancedSkills(ServerPlayer player) {
+        if (!player.isAlive()) return;
+        long now = OmniBookStateAccess.now(player);
+        CultivationSkillState state = cultivationState(player);
+
+        if (state.trackingActive(now) && now % 5L == 0L) {
+            ServerLevel level = (ServerLevel) player.level();
+            Vec3 center = player.position();
+            AABB searchBox = player.getBoundingBox().inflate(TRACKING_RADIUS);
+            for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, searchBox,
+                    entity -> entity != player && !(entity instanceof ArmorStand)
+                            && entity.position().distanceToSqr(center) <= TRACKING_RADIUS_SQR)) {
+                // Do not overwrite an existing source of Glowing. Our 30-tick pulse is
+                // refreshed every 5 ticks and fades shortly after tracking expires.
+                if (!target.hasEffect(MobEffects.GLOWING)) {
+                    target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 30, 0, true, false, false));
+                }
+            }
+        }
+
+        if (state.stealthActive(now) && now % 10L == 0L && !player.hasEffect(MobEffects.INVISIBILITY)) {
+            // Reapply a short pulse if another mechanic (for example, milk) removed it.
+            player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 15, 0, false, false, true));
+        }
+
+        if (state.restorationActive(now) && now % 10L == 0L) {
+            removeHarmfulEffects(player);
+        }
+    }
+
+    public static String advancedSkillStatus(ServerPlayer player, String skill) {
+        long now = OmniBookStateAccess.now(player);
+        CultivationSkillState state = cultivationState(player);
+        return switch (skill) {
+            case "tracking" -> statusLine("Truy Vết", state.trackingEndsAt(), state.trackingReadyAt(), now);
+            case "execution" -> statusLine("Diệt Sát", 0L, state.executionReadyAt(), now);
+            case "stealth" -> statusLine("Ẩn Thân", state.stealthEndsAt(), state.stealthReadyAt(), now);
+            case "restore" -> statusLine("Hồi Phục", state.restorationEndsAt(), state.restorationReadyAt(), now);
+            default -> "Không rõ kỹ năng";
+        };
+    }
+
+    private static String statusLine(String label, long activeUntil, long readyAt, long now) {
+        if (now < activeUntil) return "§a" + label + " — đang hoạt động: " + seconds(activeUntil - now) + " giây";
+        if (now < readyAt) return "§c" + label + " — hồi chiêu: " + seconds(readyAt - now) + " giây";
+        return "§f" + label + " — sẵn sàng";
     }
 
     /**

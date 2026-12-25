@@ -7,6 +7,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.AxeItem;
 import net.minecraft.tags.ItemTags;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,6 +17,7 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vn.omnibook.OmniBookMod;
+import vn.omnibook.data.CultivationSkillState;
 import vn.omnibook.data.OmniBookState;
 import vn.omnibook.data.OmniBookStateAccess;
 
@@ -30,7 +33,20 @@ public abstract class LivingEntityMixin {
         long now = OmniBookStateAccess.now(player);
         if (state.shieldActive(now) || state.nearDeathActive(now)) {
             cir.setReturnValue(false);
+            return;
         }
+
+        CultivationSkillState skillState = player.getAttached(CultivationSkillState.TYPE);
+        if (skillState != null && skillState.stealthActive(now) && isHostileMobAttack(source)) {
+            cir.setReturnValue(false);
+        }
+    }
+
+    private static boolean isHostileMobAttack(DamageSource source) {
+        Entity attacker = source.getEntity();
+        Entity direct = source.getDirectEntity();
+        if (attacker instanceof Enemy || direct instanceof Enemy) return true;
+        return direct instanceof Projectile projectile && projectile.getOwner() instanceof Enemy;
     }
 
     @ModifyVariable(method = "hurtServer", at = @At("HEAD"), argsOnly = true, ordinal = 0)

@@ -43,6 +43,15 @@ public final class OmniBookCommands {
                             CultivationSkills.castRift(context.getSource().getPlayerOrException());
                             return 1;
                         }))
+                        .then(Commands.literal("tracking").executes(context -> { CultivationSkills.castTracking(context.getSource().getPlayerOrException()); return 1; }))
+                        .then(Commands.literal("execution").executes(context -> { CultivationSkills.castExecution(context.getSource().getPlayerOrException()); return 1; }))
+                        .then(Commands.literal("stealth").executes(context -> { CultivationSkills.castStealth(context.getSource().getPlayerOrException()); return 1; }))
+                        .then(Commands.literal("restore").executes(context -> { CultivationSkills.castRestoration(context.getSource().getPlayerOrException()); return 1; }))
+                        // Vietnamese-friendly aliases for the added skills.
+                        .then(Commands.literal("truyvet").executes(context -> { CultivationSkills.castTracking(context.getSource().getPlayerOrException()); return 1; }))
+                        .then(Commands.literal("dietsat").executes(context -> { CultivationSkills.castExecution(context.getSource().getPlayerOrException()); return 1; }))
+                        .then(Commands.literal("anthan").executes(context -> { CultivationSkills.castStealth(context.getSource().getPlayerOrException()); return 1; }))
+                        .then(Commands.literal("hoiphuc").executes(context -> { CultivationSkills.castRestoration(context.getSource().getPlayerOrException()); return 1; }))
                 )
                 .then(Commands.literal("skill")
                         .then(Commands.literal("timestop")
@@ -138,6 +147,10 @@ public final class OmniBookCommands {
         line(player, "Bảo hộ", s.shieldEndsAt(), s.shieldReadyAt(), now);
         line(player, "Cận tử", s.nearDeathEndsAt(), s.nearDeathReadyAt(), now);
         player.sendSystemMessage(Component.literal(CultivationSkills.timeStopStatus(player)));
+        player.sendSystemMessage(Component.literal(CultivationSkills.advancedSkillStatus(player, "tracking")));
+        player.sendSystemMessage(Component.literal(CultivationSkills.advancedSkillStatus(player, "execution")));
+        player.sendSystemMessage(Component.literal(CultivationSkills.advancedSkillStatus(player, "stealth")));
+        player.sendSystemMessage(Component.literal(CultivationSkills.advancedSkillStatus(player, "restore")));
         return 1;
     }
 

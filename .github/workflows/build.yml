@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Fabric 26.2 mod v0.9.1
+    name: Build Fabric 26.2 mod v0.10.2
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -35,7 +35,7 @@ jobs:
       - name: Upload playable mod JAR
         uses: actions/upload-artifact@v7
         with:
-          name: omni-book-time-stop-bigfix
+          name: omni-book-advanced-skills-v0.10.2
           path: |
             build/libs/omni-book-*.jar
             !build/libs/*-sources.jar

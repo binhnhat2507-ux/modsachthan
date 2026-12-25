@@ -19,6 +19,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import vn.omnibook.command.OmniBookCommands;
 import vn.omnibook.data.OmniBookState;
+import vn.omnibook.data.CultivationSkillState;
 import vn.omnibook.data.OmniStorage;
 import vn.omnibook.data.SkillSettings;
 import vn.omnibook.item.OmniBookEvents;
@@ -50,6 +51,7 @@ public final class OmniBookMod implements ModInitializer {
     @Override
     public void onInitialize() {
         OmniBookState.register();
+        CultivationSkillState.register();
         OmniStorage.register();
         SkillSettings.register();
         OmniBookCommands.register();
